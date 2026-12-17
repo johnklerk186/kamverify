@@ -138,6 +138,8 @@ Route::middleware(['admin', 'throttle:120,1'])->prefix('admin')->name('admin.')-
         Route::get('/{user}', [AdminUserController::class, 'show'])->name('show');
         Route::put('/{user}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('toggle-status');
         Route::post('/{user}/wallet-adjust', [AdminUserController::class, 'adjustWallet'])->name('wallet-adjust');
+        Route::post('/{user}/send-reset-link', [AdminUserController::class, 'sendResetLink'])->name('send-reset-link');
+        Route::post('/{user}/set-password', [AdminUserController::class, 'setPassword'])->name('set-password');
         Route::delete('/{user}', [AdminUserController::class, 'destroy'])->name('destroy');
     });
 

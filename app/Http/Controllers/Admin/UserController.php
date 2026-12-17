@@ -164,6 +164,73 @@ class UserController extends Controller
         }
     }
 
+    /**
+     * Password assist — resend the customer's own password-reset
+     * email when self-service recovery fails (wrong email, mail
+     * delay, etc.). Audit-logged; the link itself is the standard
+     * single-use broker token.
+     */
+    public function sendResetLink(User $user)
+    {
+        if ($user->isAdmin()) {
+            return back()->with('error', 'Cannot reset an admin password from here.');
+        }
+
+        $status = \Illuminate\Support\Facades\Password::sendResetLink(
+            ['email' => $user->email]
+        );
+
+        $this->auditService->log(
+            'user.password.reset_link_sent',
+            $user,
+            [],
+            ['email' => $user->email, 'status' => $status]
+        );
+
+        return $status === \Illuminate\Support\Facades\Password::RESET_LINK_SENT
+            ? back()->with('success', 'Password reset link sent to ' . $user->email . '.')
+            : back()->with('error', 'Could not send reset link. Ask the customer to try again or set a temporary password below.');
+    }
+
+    /**
+     * Set a temporary password directly — for customers who cannot
+     * receive email at all. The admin reads the temp password to the
+     * customer (or shares it via support), who then changes it in
+     * Profile. Audit-logged; never stored or shown in plaintext.
+     */
+    public function setPassword(Request $request, User $user)
+    {
+        if ($user->isAdmin()) {
+            return back()->with('error', 'Cannot reset an admin password from here.');
+        }
+
+        $data = $request->validate([
+            'password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::defaults()],
+        ]);
+
+        $user->update(['password' => Hash::make($data['password'])]);
+        $user->setRememberToken(str()->random(60));
+
+        $this->auditService->log(
+            'user.password.admin_set',
+            $user,
+            [],
+            ['set_by' => $request->user()->id]
+        );
+
+        $user->notify(new \App\Notifications\KamVerifyNotification(
+            'password_changed',
+            'Password Updated',
+            'Your KamVerify password was reset by our support team. If this was not requested, contact support immediately.',
+            route('profile.edit'),
+            'Review Account',
+            'fa-key'
+        ));
+
+        return back()->with('success',
+            'Temporary password set for ' . $user->email . '. Share it securely — the customer should change it in Profile.');
+    }
+
     public function destroy(User $user)
     {
         if ($user->isAdmin()) {

@@ -143,6 +143,34 @@
                     </button>
                 </form>
             </div>
+            <div class="kv-card p-5">
+                <h2 class="font-bold text-ink-900 text-sm">Password assistance</h2>
+                <p class="mt-1 text-xs text-ink-500">For customers locked out of their account. Passwords are hashed — they can never be viewed, only reset.</p>
+
+                <form method="POST" action="{{ route('admin.users.send-reset-link', $user) }}" class="mt-4">
+                    @csrf
+                    <button type="submit" class="kv-btn-secondary w-full !py-2.5 text-sm">
+                        <i class="fas fa-envelope"></i> Resend password reset email
+                    </button>
+                </form>
+                <p class="mt-1.5 text-[11px] text-ink-400">Sends the standard reset link to {{ $user->email }}.</p>
+
+                <div class="mt-4 pt-4 border-t border-ink-100">
+                    <p class="text-xs font-semibold text-ink-700 mb-2">Or set a temporary password</p>
+                    <form method="POST" action="{{ route('admin.users.set-password', $user) }}" class="space-y-2" x-data="{ pw2: false }">
+                        @csrf
+                        <input type="password" name="password" required minlength="8" placeholder="New temporary password"
+                               class="kv-input !py-2.5 @error('password') border-red-400 @enderror" autocomplete="new-password">
+                        <input type="password" name="password_confirmation" required minlength="8" placeholder="Confirm password"
+                               class="kv-input !py-2.5" autocomplete="new-password">
+                        @error('password')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+                        <button type="submit" class="kv-btn-primary w-full !py-2.5 text-sm" onclick="return confirm('Set a new password for {{ addslashes($user->email) }}? Their current password stops working immediately.')">
+                            <i class="fas fa-key"></i> Set temporary password
+                        </button>
+                    </form>
+                    <p class="mt-1.5 text-[11px] text-ink-400">Share it with the customer securely — they should change it in Profile → Password.</p>
+                </div>
+            </div>
             <div class="kv-card p-5 border-red-200/70" x-data="{ confirm: false }">
                 <h2 class="font-bold text-red-700 text-sm">Danger zone</h2>
                 <p class="mt-1 text-xs text-ink-500">Deleting removes the account, wallet, and all history permanently.</p>
