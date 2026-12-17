@@ -189,6 +189,7 @@
                     <div class="flex justify-between gap-3"><dt class="text-ink-500">Payments received</dt><dd class="font-semibold text-ink-800">{{ xaf($business['revenue']['payments']) }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-500">Refunds issued</dt><dd class="font-semibold text-red-600">-{{ xaf($business['revenue']['refunds']) }}</dd></div>
                     <div class="flex justify-between gap-3 pt-3 border-t border-ink-100"><dt class="font-semibold text-ink-900">Net sales</dt><dd class="font-bold text-emerald-600">{{ xaf($business['revenue']['net_sales']) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-ink-500">In customer wallets</dt><dd class="font-semibold text-violet-700">{{ xaf($business['revenue']['wallet_float']) }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-500">Successful orders</dt><dd class="font-semibold text-ink-800">{{ number_format($business['orders']['paid']) }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-500">Avg order value</dt><dd class="font-semibold text-ink-800">{{ xaf($business['orders']['avg_order_value']) }}</dd></div>
                 </dl>

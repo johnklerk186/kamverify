@@ -27,12 +27,13 @@
                 <x-stat-card label="Gross sales" :value="xaf($stats['total_sales'])" icon="fa-sack-dollar" accent="green" sub="Paid, non-refunded orders" />
                 <x-stat-card label="Gross profit" :value="xaf($stats['gross_profit'])" icon="fa-chart-line" accent="violet" :sub="$stats['margin'].'% margin'" />
             </div>
-            <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 mt-4">
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mt-4">
                 <x-stat-card label="Total orders" :value="number_format($stats['total_orders'])" icon="fa-receipt" accent="brand" :href="route('admin.orders.index')" />
                 <x-stat-card label="Completed" :value="number_format($stats['completed_orders'])" icon="fa-circle-check" accent="green" />
                 <x-stat-card label="Cancelled" :value="number_format($stats['cancelled_orders'])" icon="fa-circle-xmark" accent="red" />
                 <x-stat-card label="Provider cost" :value="xaf($stats['provider_cost'])" icon="fa-server" accent="ink" sub="All-time COGS" />
                 <x-stat-card label="Deposits" :value="xaf($stats['total_deposits'])" icon="fa-arrow-down" accent="blue" :href="route('admin.transactions.index', ['type' => 'deposit'])" :sub="xaf($stats['total_refunds']).' refunded'" />
+                <x-stat-card label="In customer wallets" :value="xaf($stats['wallet_float'])" icon="fa-wallet" accent="violet" :href="route('admin.transactions.index')" :sub="number_format($stats['wallets_funded']).' funded · available to spend'" />
             </div>
             @if($stats['refundable_outstanding'] > 0)
                 <div class="mt-4 rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-800 flex items-center justify-between gap-4">

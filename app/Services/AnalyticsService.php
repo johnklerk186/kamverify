@@ -193,6 +193,10 @@ class AnalyticsService
             ->whereBetween('created_at', [$from, $to])->sum('amount');
         $paymentsReceived = (float) Payment::where('status', 'completed')
             ->whereBetween('created_at', [$from, $to])->sum('amount');
+        // Customer money still sitting in wallets right now (all-time,
+        // not range-bound — it's a stock figure, not a flow).
+        $walletFloat = (float) \App\Models\Wallet::whereHas('user',
+            fn ($q) => $q->where('role', 'customer'))->sum('balance');
 
         $paidOrderCount = (clone $paidOrders)->count();
 
@@ -215,6 +219,7 @@ class AnalyticsService
                 'payments'    => round($paymentsReceived, 2),
                 'refunds'     => round($refunded, 2),
                 'net_sales'   => round($grossSales - $refunded, 2),
+                'wallet_float' => round($walletFloat, 2),
             ],
             'profit' => [
                 // purchase_price is stored in USD (provider truth);
@@ -273,6 +278,14 @@ class AnalyticsService
             'gross_profit'   => round($allProfit, 2),
             'margin'         => $allSales > 0 ? round(($allProfit / $allSales) * 100, 1) : 0.0,
             'rewards_paid'   => round((float) ReferralReward::where('status', 'approved')->sum('reward_amount'), 2),
+
+            // Customer money currently held: sum of every customer
+            // wallet balance — deposits minus spending/refunds. This
+            // is platform liability, not revenue.
+            'wallet_float'   => round((float) \App\Models\Wallet::whereHas('user',
+                fn ($q) => $q->where('role', 'customer'))->sum('balance'), 2),
+            'wallets_funded' => \App\Models\Wallet::whereHas('user',
+                fn ($q) => $q->where('role', 'customer'))->where('balance', '>', 0)->count(),
         ];
     }
 

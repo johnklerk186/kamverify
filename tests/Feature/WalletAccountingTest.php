@@ -299,4 +299,27 @@ class WalletAccountingTest extends TestCase
         $this->assertSame('provider_unreachable', $order->provider_refund_status);
         $this->assertEquals(50000, (float) $user->wallet->fresh()->balance);
     }
+
+    /* TEST 16 — wallet float counts customer balances only */
+    public function test_wallet_float_sums_customer_balances_only(): void
+    {
+        [$p, $country, $service] = $this->seedMarketplace();
+        $customer = $this->customer();           // wallet: 50,000
+        $adminUser = $this->admin();
+
+        // Give the admin a wallet too — must be excluded from float.
+        \App\Models\Wallet::create([
+            'user_id' => $adminUser->id,
+            'balance' => 999999,
+            'total_deposited' => 999999,
+            'total_withdrawn' => 0,
+            'currency' => 'XAF',
+            'is_active' => true,
+        ]);
+
+        $stats = app(AnalyticsService::class)->dashboardOverview();
+
+        $this->assertEquals(50000.0, $stats['wallet_float']);
+        $this->assertSame(1, $stats['wallets_funded']);
+    }
 }
