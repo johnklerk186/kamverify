@@ -11,6 +11,56 @@
             </p>
         </div>
 
+        {{-- Provider swap — global routing preference --}}
+        @php $routingMode = app(\App\Services\ProviderService::class)->routingMode(); @endphp
+        <div class="kv-card p-5 sm:p-6">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <h2 class="font-bold text-ink-900 flex items-center gap-2">
+                        <i class="fas fa-arrow-right-arrow-left text-brand-600"></i> Provider routing
+                    </h2>
+                    <p class="mt-1 text-sm text-ink-500 max-w-2xl">
+                        Choose which provider new orders prefer — use this to swap instantly during an outage,
+                        no code changes needed. Existing orders always stay with the provider that issued them.
+                    </p>
+                </div>
+                <span class="kv-badge {{ $routingMode === 'auto' ? 'bg-ink-100 text-ink-700' : 'bg-brand-100 text-brand-700' }}">
+                    {{ ['auto' => 'Auto rules', 'herosms' => 'HeroSMS', 'textverified' => 'TextVerified'][$routingMode] }}
+                </span>
+            </div>
+
+            <form method="POST" action="{{ route('admin.providers.routing') }}" class="mt-5">
+                @csrf @method('PUT')
+                <div class="grid sm:grid-cols-3 gap-3">
+                    <label class="cursor-pointer">
+                        <input type="radio" name="mode" value="herosms" class="peer sr-only" @checked($routingMode === 'herosms')>
+                        <div class="h-full rounded-xl border-2 border-ink-200 px-4 py-3.5 peer-checked:border-brand-500 peer-checked:bg-brand-50/50 transition">
+                            <p class="text-sm font-bold text-ink-900">HeroSMS — all countries</p>
+                            <p class="mt-1 text-xs text-ink-500 leading-relaxed">HeroSMS serves every mapped country and service. TextVerified only fills gaps HeroSMS can't cover.</p>
+                        </div>
+                    </label>
+                    <label class="cursor-pointer">
+                        <input type="radio" name="mode" value="textverified" class="peer sr-only" @checked($routingMode === 'textverified')>
+                        <div class="h-full rounded-xl border-2 border-ink-200 px-4 py-3.5 peer-checked:border-brand-500 peer-checked:bg-brand-50/50 transition">
+                            <p class="text-sm font-bold text-ink-900">TextVerified — US only</p>
+                            <p class="mt-1 text-xs text-ink-500 leading-relaxed">US orders go to TextVerified; every other country still uses HeroSMS while it's active.</p>
+                        </div>
+                    </label>
+                    <label class="cursor-pointer">
+                        <input type="radio" name="mode" value="auto" class="peer sr-only" @checked($routingMode === 'auto')>
+                        <div class="h-full rounded-xl border-2 border-ink-200 px-4 py-3.5 peer-checked:border-brand-500 peer-checked:bg-brand-50/50 transition">
+                            <p class="text-sm font-bold text-ink-900">Automatic rules</p>
+                            <p class="mt-1 text-xs text-ink-500 leading-relaxed">Per-service routing rules (e.g. US → TextVerified where configured, rest → HeroSMS).</p>
+                        </div>
+                    </label>
+                </div>
+                <div class="mt-4 flex items-center gap-3">
+                    <button type="submit" class="kv-btn-primary !py-2 text-xs"><i class="fas fa-check"></i> Apply routing</button>
+                    <p class="text-xs text-ink-400">Changes take effect immediately for new quotes and purchases.</p>
+                </div>
+            </form>
+        </div>
+
         <div class="grid md:grid-cols-2 gap-4">
             @foreach($providers as $provider)
                 <div class="kv-card p-6">

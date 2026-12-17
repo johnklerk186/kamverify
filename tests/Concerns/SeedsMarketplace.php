@@ -14,6 +14,11 @@ trait SeedsMarketplace
 {
     protected function seedMarketplace(): array
     {
+        // Marketplace tests were written against the legacy per-service
+        // routing rules — pin 'auto' so the production routing-mode
+        // migration can't silently reroute US orders to HeroSMS here.
+        \App\Models\Setting::set('providers.routing_mode', 'auto', 'string', 'providers');
+
         $provider = Provider::create([
             'name' => 'HeroSMS',
             'slug' => 'herosms',

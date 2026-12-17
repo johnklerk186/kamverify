@@ -12,6 +12,9 @@ use App\Services\Providers\TextVerifiedProvider;
 class ProviderService
 {
     protected array $providers = [];
+    protected ?string $routingMode = null;
+
+    public const ROUTING_MODES = ['auto', 'herosms', 'textverified'];
 
     public function __construct()
     {
@@ -41,9 +44,68 @@ class ProviderService
     }
 
     /**
+     * Global provider routing preference, set by admins from
+     * /admin/providers — the "swap" control for provider outages.
+     *
+     *   auto         — per-service services.provider_mapping rules
+     *                  (the historical behaviour: US → TextVerified,
+     *                  everything else → HeroSMS)
+     *   herosms      — HeroSMS preferred for every service+country it
+     *                  can serve; TextVerified only where HeroSMS
+     *                  cannot (e.g. if a mapping is missing)
+     *   textverified — TextVerified preferred (US-only by protocol);
+     *                  HeroSMS still serves every non-US country
+     *
+     * Memoized per instance — providerFor() is called once per country
+     * while building storefront lists.
+     */
+    public function routingMode(): string
+    {
+        if ($this->routingMode === null) {
+            $mode = \App\Models\Setting::get('providers.routing_mode', 'auto');
+            $this->routingMode = in_array($mode, self::ROUTING_MODES, true) ? $mode : 'auto';
+        }
+
+        return $this->routingMode;
+    }
+
+    /**
+     * Can this provider row actually fulfil service+country right now?
+     * Requires an active provider row, an active service mapping, and —
+     * when a country is given — an active country mapping.
+     */
+    protected function canServe(Provider $provider, Service $service, ?Country $country = null): bool
+    {
+        if (!$provider->is_active) {
+            return false;
+        }
+
+        $hasService = $provider->providerServices()
+            ->where('service_id', $service->id)
+            ->where('is_active', true)
+            ->exists();
+
+        if (!$hasService) {
+            return false;
+        }
+
+        if (!$country) {
+            return true;
+        }
+
+        return $provider->providerCountries()
+            ->where('country_id', $country->id)
+            ->where('is_active', true)
+            ->exists();
+    }
+
+    /**
      * Which provider model fulfils a service (+country)?
      *
      * Resolution order:
+     *  0. Global routing mode (admin "swap" control) — when set to
+     *     herosms/textverified, providers are tried in preference order
+     *     and the first one that can actually serve wins.
      *  1. Explicit routing override — services.provider_mapping.provider,
      *     optionally restricted to provider_mapping.countries (country
      *     codes). Facebook uses {provider: textverified, countries: [US]}:
@@ -58,6 +120,23 @@ class ProviderService
      */
     public function providerFor(Service $service, ?Country $country = null): ?Provider
     {
+        $mode = $this->routingMode();
+
+        if ($mode !== 'auto') {
+            $slugs = $mode === 'textverified'
+                ? ['textverified', 'herosms', 'hero_sms']
+                : ['herosms', 'hero_sms', 'textverified'];
+
+            foreach ($slugs as $slug) {
+                $provider = Provider::where('slug', $slug)->where('is_active', true)->first();
+                if ($provider && $this->canServe($provider, $service, $country)) {
+                    return $provider;
+                }
+            }
+
+            return null;
+        }
+
         $mapping = $service->provider_mapping ?? [];
         $slug = $mapping['provider'] ?? null;
         if ($slug) {

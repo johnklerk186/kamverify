@@ -103,6 +103,33 @@ class ProviderController extends Controller
         return redirect()->route('admin.providers.index')->with('success', 'Provider updated.');
     }
 
+    /**
+     * Global provider swap — the admin's outage control. Sets which
+     * provider new orders prefer without touching code or per-service
+     * mappings. Every change is audit-logged and busts the cached
+     * storefront country lists so availability reflects it immediately.
+     */
+    public function updateRouting(Request $request)
+    {
+        $validated = $request->validate([
+            'mode' => 'required|in:' . implode(',', \App\Services\ProviderService::ROUTING_MODES),
+        ]);
+
+        $old = \App\Models\Setting::get('providers.routing_mode', 'auto');
+        \App\Models\Setting::set('providers.routing_mode', $validated['mode'], 'string', 'providers');
+
+        $this->auditService->log('provider.routing_mode', null, ['mode' => $old], ['mode' => $validated['mode']]);
+        $this->bustCatalog();
+
+        $label = [
+            'auto' => 'Automatic per-service routing',
+            'herosms' => 'HeroSMS preferred (all countries)',
+            'textverified' => 'TextVerified preferred (US), HeroSMS elsewhere',
+        ][$validated['mode']];
+
+        return back()->with('success', "Provider routing set to: {$label}.");
+    }
+
     public function toggle(Provider $provider)
     {
         $old = ['is_active' => $provider->is_active];

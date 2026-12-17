@@ -177,6 +177,9 @@ Route::middleware(['admin', 'throttle:120,1'])->prefix('admin')->name('admin.')-
     // Providers
     Route::prefix('providers')->name('providers.')->group(function () {
         Route::get('/', [AdminProviderController::class, 'index'])->name('index');
+        // Global routing preference — MUST precede /{provider} routes or
+        // "routing" binds as a provider model and 404s.
+        Route::put('/routing', [AdminProviderController::class, 'updateRouting'])->name('routing');
         Route::get('/{provider}/edit', [AdminProviderController::class, 'edit'])->name('edit');
         Route::put('/{provider}', [AdminProviderController::class, 'update'])->name('update');
         Route::put('/{provider}/toggle', [AdminProviderController::class, 'toggle'])->name('toggle');
