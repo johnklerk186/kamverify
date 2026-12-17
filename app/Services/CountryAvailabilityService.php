@@ -26,8 +26,8 @@ use Illuminate\Support\Facades\Cache;
  */
 class CountryAvailabilityService
 {
-    public const CACHE_FRESH = 300;  // 5 min fresh
-    public const CACHE_STALE = 1800; // up to 30 min stale-while-revalidate
+    public const CACHE_FRESH = 600;  // 10 min fresh — catalog:warm keeps it there
+    public const CACHE_STALE = 7200; // up to 2 h stale-while-revalidate
 
     public function __construct(protected ProviderService $providerService) {}
 

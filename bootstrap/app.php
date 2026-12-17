@@ -61,5 +61,6 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withSchedule(function (Schedule $schedule): void {
         $schedule->command('orders:check-expired')->everyMinute();
         $schedule->command('savings:process')->daily();
+        $schedule->command('catalog:warm')->everyFiveMinutes()->withoutOverlapping();
     })
     ->create();

@@ -217,7 +217,11 @@ class HeroSmsProvider implements ProviderInterface
             $lock = Cache::lock("{$key}:lock", 35);
             return $lock->block(8, function () use ($key, $heroService) {
                 return Cache::remember($key, 90, function () use ($heroService) {
-                    return $this->call('getTopCountriesByService', ['service' => $heroService], false);
+                    // Catalog/availability call — non-critical, so it
+                    // gets a tighter timeout than purchases: a slow
+                    // provider degrades to the mappings fallback fast
+                    // instead of holding a customer request open.
+                    return $this->call('getTopCountriesByService', ['service' => $heroService], false, 15);
                 });
             });
         } catch (\Throwable $e) {
@@ -514,7 +518,7 @@ class HeroSmsProvider implements ProviderInterface
      * but the configured base URL. Retries only when $retry and the
      * failure is transient (HTTP 5xx / timeout / SERVER_ERROR / ERROR_SQL).
      */
-    protected function call(string $action, array $params = [], bool $retry = true)
+    protected function call(string $action, array $params = [], bool $retry = true, ?int $timeout = null)
     {
         $this->throttle();
 
@@ -525,7 +529,7 @@ class HeroSmsProvider implements ProviderInterface
         while (true) {
             $attempt++;
             try {
-                $response = Http::timeout($this->timeout)->get($this->baseUrl, array_merge(
+                $response = Http::timeout($timeout ?? $this->timeout)->get($this->baseUrl, array_merge(
                     ['api_key' => $this->apiKey, 'action' => $action],
                     array_filter($params, fn ($v) => $v !== null)
                 ));
