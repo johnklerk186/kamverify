@@ -322,4 +322,28 @@ class WalletAccountingTest extends TestCase
         $this->assertEquals(50000.0, $stats['wallet_float']);
         $this->assertSame(1, $stats['wallets_funded']);
     }
+
+    /* TEST 17 — admin wallets page lists funded customer balances */
+    public function test_admin_wallets_page_lists_funded_balances(): void
+    {
+        [$p, $country, $service] = $this->seedMarketplace();
+        $customer = $this->customer(); // wallet 50,000
+        $broke = $this->customer();
+        $broke->wallet->update(['balance' => 0]);
+        $admin = $this->admin();
+
+        // Default view: funded customer wallets only, balance desc.
+        $response = $this->actingAs($admin, 'admin')->get('/admin/wallets');
+        $response->assertOk();
+        $response->assertSee($customer->email);
+        $response->assertDontSee($broke->email);   // zero balance hidden by default
+        $response->assertSee('Available in wallets');
+
+        // ?all=1 reveals the zero-balance account too.
+        $this->actingAs($admin, 'admin')->get('/admin/wallets?all=1')
+            ->assertSee($broke->email);
+
+        // Customers cannot see it.
+        $this->actingAs($customer)->get('/admin/wallets')->assertForbidden();
+    }
 }

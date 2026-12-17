@@ -225,6 +225,9 @@ Route::middleware(['admin', 'throttle:120,1'])->prefix('admin')->name('admin.')-
     // Wallet transactions
     Route::get('/transactions', [AdminTransactionController::class, 'index'])->name('transactions.index');
 
+    // Customer wallet balances — who is holding funds
+    Route::get('/wallets', [\App\Http\Controllers\Admin\WalletController::class, 'index'])->name('wallets.index');
+
     // Financial reconciliation — ledger integrity + provider costs
     Route::get('/reconciliation', [AdminReconciliationController::class, 'index'])->name('reconciliation.index');
     Route::post('/reconciliation/apply', [AdminReconciliationController::class, 'apply'])->name('reconciliation.apply');

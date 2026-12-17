@@ -33,7 +33,7 @@
                 <x-stat-card label="Cancelled" :value="number_format($stats['cancelled_orders'])" icon="fa-circle-xmark" accent="red" />
                 <x-stat-card label="Provider cost" :value="xaf($stats['provider_cost'])" icon="fa-server" accent="ink" sub="All-time COGS" />
                 <x-stat-card label="Deposits" :value="xaf($stats['total_deposits'])" icon="fa-arrow-down" accent="blue" :href="route('admin.transactions.index', ['type' => 'deposit'])" :sub="xaf($stats['total_refunds']).' refunded'" />
-                <x-stat-card label="In customer wallets" :value="xaf($stats['wallet_float'])" icon="fa-wallet" accent="violet" :href="route('admin.transactions.index')" :sub="number_format($stats['wallets_funded']).' funded · available to spend'" />
+                <x-stat-card label="In customer wallets" :value="xaf($stats['wallet_float'])" icon="fa-wallet" accent="violet" :href="route('admin.wallets.index')" :sub="number_format($stats['wallets_funded']).' funded · available to spend'" />
             </div>
             @if($stats['refundable_outstanding'] > 0)
                 <div class="mt-4 rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-800 flex items-center justify-between gap-4">
