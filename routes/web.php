@@ -130,6 +130,7 @@ Route::middleware(['admin', 'throttle:120,1'])->prefix('admin')->name('admin.')-
     // Analytics — sales chart feed + business breakdowns
     Route::get('/analytics', [AdminAnalyticsController::class, 'index'])->name('analytics.index');
     Route::get('/analytics/sales-data', [AdminAnalyticsController::class, 'salesData'])->name('analytics.sales-data');
+    Route::get('/analytics/export', [AdminAnalyticsController::class, 'export'])->name('analytics.export');
 
     // Users
     Route::prefix('users')->name('users.')->group(function () {

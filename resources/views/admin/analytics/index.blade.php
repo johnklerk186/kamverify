@@ -56,17 +56,23 @@
                     @endif
                 </div>
                 <input type="hidden" name="granularity" :value="granularity">
-                <div class="ml-auto">
-                    <label class="block text-[11px] font-semibold uppercase tracking-wide text-ink-500 mb-1.5">Group by</label>
-                    <div class="flex rounded-lg bg-ink-100 p-1 gap-1">
-                        @foreach($granularities as $key => $label)
-                            <button type="button" @click="setGranularity('{{ $key }}')"
-                                    :class="granularity === '{{ $key }}' ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-500 hover:text-ink-800'"
-                                    class="px-3 py-1.5 rounded-md text-xs font-semibold transition">
-                                {{ $label }}
-                            </button>
-                        @endforeach
+                <div class="ml-auto flex items-end gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold uppercase tracking-wide text-ink-500 mb-1.5">Group by</label>
+                        <div class="flex rounded-lg bg-ink-100 p-1 gap-1">
+                            @foreach($granularities as $key => $label)
+                                <button type="button" @click="setGranularity('{{ $key }}')"
+                                        :class="granularity === '{{ $key }}' ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-500 hover:text-ink-800'"
+                                        class="px-3 py-1.5 rounded-md text-xs font-semibold transition">
+                                    {{ $label }}
+                                </button>
+                            @endforeach
+                        </div>
                     </div>
+                    <a href="{{ route('admin.analytics.export', $baseParams + ['granularity' => $granularity]) }}"
+                       class="kv-btn-secondary !py-1.5 text-xs whitespace-nowrap">
+                        <i class="fas fa-file-csv"></i> Export CSV
+                    </a>
                 </div>
             </form>
         </div>
@@ -76,7 +82,13 @@
             <div class="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-ink-100">
                 <div>
                     <h2 class="font-bold text-ink-900 text-sm">Sales revenue</h2>
-                    <p class="text-xs text-ink-400 mt-0.5">{{ $from->format('M j, Y') }} — {{ $to->format('M j, Y') }}</p>
+                    <p class="text-xs text-ink-400 mt-0.5">{{ $from->format('M j, Y') }} — {{ $to->format('M j, Y') }}
+                        @if($comparison['delta_pct'] !== null)
+                            · <span class="font-semibold {{ $comparison['delta_pct'] >= 0 ? 'text-emerald-600' : 'text-red-500' }}">
+                                {{ $comparison['delta_pct'] >= 0 ? '+' : '' }}{{ $comparison['delta_pct'] }}% vs previous period
+                            </span>
+                        @endif
+                    </p>
                 </div>
                 <div class="flex items-center gap-4 text-right">
                     <div>
@@ -120,6 +132,41 @@
             </div>
         </div>
 
+        {{-- Period breakdown — follows the group-by selector live --}}
+        <div class="kv-card overflow-hidden" x-show="revenue.length > 0">
+            <div class="px-5 sm:px-6 py-4 border-b border-ink-100 flex items-center justify-between gap-3">
+                <h2 class="font-bold text-ink-900 text-sm">Sales breakdown</h2>
+                <span class="text-[11px] font-semibold uppercase tracking-wide text-ink-400" x-text="granularity"></span>
+            </div>
+            <div class="overflow-x-auto max-h-80 overflow-y-auto">
+                <table class="w-full text-sm">
+                    <thead class="sticky top-0 bg-white">
+                        <tr class="text-left text-[11px] font-semibold uppercase tracking-wide text-ink-400 border-b border-ink-100">
+                            <th class="px-5 sm:px-6 py-2.5">Period</th>
+                            <th class="px-4 py-2.5 text-right">Orders</th>
+                            <th class="px-5 sm:px-6 py-2.5 text-right">Revenue</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-ink-50">
+                        <template x-for="(v, i) in revenue" :key="i">
+                            <tr class="hover:bg-ink-50/60">
+                                <td class="px-5 sm:px-6 py-2.5 font-medium text-ink-800" x-text="labels[i]"></td>
+                                <td class="px-4 py-2.5 text-right text-ink-600" x-text="orders[i]"></td>
+                                <td class="px-5 sm:px-6 py-2.5 text-right font-semibold text-ink-900" x-text="Math.round(v).toLocaleString() + ' XAF'"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                    <tfoot>
+                        <tr class="bg-ink-50/60 font-bold text-ink-900">
+                            <td class="px-5 sm:px-6 py-2.5">Total</td>
+                            <td class="px-4 py-2.5 text-right" x-text="totalOrders()"></td>
+                            <td class="px-5 sm:px-6 py-2.5 text-right" x-text="Math.round(totalRevenue()).toLocaleString() + ' XAF'"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
         {{-- Orders by status --}}
         <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <x-stat-card label="Total orders" :value="number_format($business['orders']['total'])" icon="fa-receipt" accent="brand" :href="route('admin.orders.index')" />
@@ -142,6 +189,8 @@
                     <div class="flex justify-between gap-3"><dt class="text-ink-500">Payments received</dt><dd class="font-semibold text-ink-800">{{ xaf($business['revenue']['payments']) }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-500">Refunds issued</dt><dd class="font-semibold text-red-600">-{{ xaf($business['revenue']['refunds']) }}</dd></div>
                     <div class="flex justify-between gap-3 pt-3 border-t border-ink-100"><dt class="font-semibold text-ink-900">Net sales</dt><dd class="font-bold text-emerald-600">{{ xaf($business['revenue']['net_sales']) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-ink-500">Successful orders</dt><dd class="font-semibold text-ink-800">{{ number_format($business['orders']['paid']) }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-ink-500">Avg order value</dt><dd class="font-semibold text-ink-800">{{ xaf($business['orders']['avg_order_value']) }}</dd></div>
                 </dl>
             </div>
 

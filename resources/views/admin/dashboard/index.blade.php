@@ -44,59 +44,70 @@
             @endif
         </div>
 
-        {{-- Daily sales — last 30 days --}}
+        {{-- Sales Performance — period-aware with previous-period comparison --}}
         @php
-            $maxRev = max(1, $salesSeries->max('revenue'));
-            $peakDay = $salesSeries->sortByDesc('revenue')->first();
-            $lowDay = $salesSeries->sortBy('revenue')->first();
-            $monthTotal = $salesSeries->sum('revenue');
-            $monthOrders = $salesSeries->sum('orders');
+            $perf = $salesPerf;
+            $s = $perf['series'];
+            $periods = ['daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly'];
+            $hasPoints = count(array_filter($s['revenue'], fn ($v) => $v > 0)) > 0;
+            // Tooltip hints: hourly points get the full date + hour.
+            $hints = $perf['period'] === 'daily'
+                ? array_map(fn ($l) => \Carbon\Carbon::parse($perf['anchor'])->format('D, M j') . ' · ' . $l, $s['labels'])
+                : $s['labels'];
         @endphp
         <div class="kv-card p-5 sm:p-6">
-            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h2 class="font-bold text-ink-900 text-sm">Daily sales — last 30 days</h2>
-                    <p class="text-xs text-ink-500 mt-0.5">
-                        {{ xaf($monthTotal) }} revenue · {{ number_format($monthOrders) }} orders
-                        @if($peakDay && $peakDay['revenue'] > 0)
-                            · best day <strong class="text-ink-700">{{ $peakDay['label'] }}</strong> ({{ xaf($peakDay['revenue']) }})
-                        @endif
-                    </p>
+                    <h2 class="font-bold text-ink-900 text-sm uppercase tracking-wide">Sales Performance</h2>
+                    <p class="text-xs text-ink-500 mt-0.5">{{ $perf['range_label'] }} · vs {{ strtolower($perf['previous_label']) }}</p>
                 </div>
-                <a href="{{ route('admin.analytics.index') }}" class="text-xs font-semibold text-brand-600 hover:text-brand-700">Full analytics <i class="fas fa-arrow-right text-[10px]"></i></a>
-            </div>
-
-            @php $hasSales = $salesSeries->contains(fn($d) => $d['revenue'] > 0); @endphp
-            @if(!$hasSales)
-                <x-empty-state icon="fa-chart-column" title="No completed sales in the last 30 days" />
-            @else
-                <div class="overflow-x-auto -mx-1 px-1">
-                    <div class="flex items-end gap-[3px] h-44 min-w-[640px]" role="img" aria-label="Daily sales bar chart">
-                        @foreach($salesSeries as $d)
-                            @php
-                                $h = $d['revenue'] > 0 ? max(3, round($d['revenue'] / $maxRev * 100)) : 0;
-                                $isPeak = $d['revenue'] === $maxRev && $maxRev > 0;
-                                $isLow = $d['revenue'] === $lowDay['revenue'] && $monthTotal > 0 && $salesSeries->where('revenue','>',0)->count() > 1;
-                            @endphp
-                            <div class="flex-1 flex flex-col items-center justify-end h-full group relative">
-                                <div class="absolute -top-1 left-1/2 -translate-x-1/2 hidden group-hover:block z-10 bg-ink-900 text-white text-[10px] font-semibold rounded-lg px-2 py-1 whitespace-nowrap shadow-lg">
-                                    {{ $d['label'] }} · {{ xaf($d['revenue']) }} · {{ $d['orders'] }} order(s)
-                                </div>
-                                <div class="w-full rounded-t {{ $isPeak ? 'bg-emerald-500' : ($isLow && $d['revenue'] > 0 ? 'bg-amber-400' : 'bg-brand-500/80 group-hover:bg-brand-500') }} transition-colors"
-                                     style="height: {{ $h }}%"></div>
-                            </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex rounded-lg bg-ink-100 p-1 gap-1">
+                        @foreach($periods as $key => $label)
+                            <a href="{{ route('admin.dashboard', ['period' => $key, 'date' => $perf['anchor']]) }}"
+                               class="px-3 py-1.5 rounded-md text-xs font-semibold transition {{ $perf['period'] === $key ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-500 hover:text-ink-800' }}">
+                                {{ $label }}
+                            </a>
                         @endforeach
                     </div>
-                    <div class="flex justify-between text-[10px] text-ink-400 mt-2 min-w-[640px]">
-                        <span>{{ $salesSeries->first()['label'] }}</span>
-                        <span class="flex items-center gap-3">
-                            <span><i class="fas fa-square text-emerald-500 text-[8px]"></i> best day</span>
-                            <span><i class="fas fa-square text-amber-400 text-[8px]"></i> slowest day</span>
-                        </span>
-                        <span>{{ $salesSeries->last()['label'] }}</span>
-                    </div>
+                    <form method="GET" action="{{ route('admin.dashboard') }}" class="flex items-center gap-1.5">
+                        <input type="hidden" name="period" value="{{ $perf['period'] }}">
+                        <input type="date" name="date" value="{{ $perf['anchor'] }}" max="{{ now(\App\Services\AnalyticsService::REPORT_TZ)->toDateString() }}"
+                               class="kv-input !py-1.5 !px-2.5 text-xs w-auto" onchange="this.form.submit()" aria-label="Pick a {{ $perf['period'] }}">
+                    </form>
+                    <a href="{{ route('admin.analytics.index') }}" class="text-xs font-semibold text-brand-600 hover:text-brand-700 whitespace-nowrap">More Details <i class="fas fa-arrow-right text-[10px]"></i></a>
                 </div>
-            @endif
+            </div>
+
+            <div class="mt-4 flex flex-wrap items-end gap-x-8 gap-y-3">
+                <div>
+                    <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Sales volume</p>
+                    <p class="text-2xl sm:text-3xl font-extrabold text-ink-900 tabular-nums">{{ xaf($perf['totals']['revenue']) }}</p>
+                </div>
+                <div>
+                    <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Transactions</p>
+                    <p class="text-2xl sm:text-3xl font-extrabold text-ink-900 tabular-nums">{{ number_format($perf['totals']['orders']) }}</p>
+                </div>
+                <div class="pb-1">
+                    @if($perf['delta_pct'] !== null)
+                        <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold {{ $perf['delta_pct'] >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600' }}">
+                            <i class="fas {{ $perf['delta_pct'] >= 0 ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down' }}"></i>
+                            {{ $perf['delta_pct'] >= 0 ? '+' : '' }}{{ $perf['delta_pct'] }}%
+                        </span>
+                        <p class="text-[11px] text-ink-400 mt-1">vs {{ xaf(abs($perf['previous']['revenue'])) }} previous {{ $perf['period'] }}</p>
+                    @else
+                        <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold bg-ink-100 text-ink-500">No previous {{ $perf['period'] }} data</span>
+                    @endif
+                </div>
+            </div>
+
+            <div class="mt-4">
+                @if(!$hasPoints)
+                    <x-empty-state icon="fa-chart-line" title="No sales in this {{ $perf['period'] }}" />
+                @else
+                    <x-line-chart :labels="$s['labels']" :values="$s['revenue']" :orders="$s['orders']" :hints="$hints" />
+                @endif
+            </div>
         </div>
 
         <div class="grid lg:grid-cols-3 gap-6 items-start">

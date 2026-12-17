@@ -10,6 +10,7 @@ use App\Models\WalletTransaction;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Read-only analytics over real order/payment data. Every figure is
@@ -28,6 +29,16 @@ class AnalyticsService
     ];
 
     /**
+     * All reporting is done in Africa/Douala (Cameroon, UTC+1, no DST).
+     * The DB stores UTC instants, so every range is built in Douala
+     * and converted back to UTC only at the query boundary, and day/
+     * hour buckets shift created_at by the fixed +1h offset.
+     */
+    public const REPORT_TZ = 'Africa/Douala';
+    protected const REPORT_OFFSET_SQLITE = "+1 hour";
+    protected const REPORT_OFFSET_MYSQL = 'INTERVAL 1 HOUR';
+
+    /**
      * Provider cost was actually incurred when the activation reached
      * the provider's billable states (number assigned onward) or when a
      * wound-down order's cost was consumed rather than released.
@@ -40,57 +51,90 @@ class AnalyticsService
     }
 
     /**
+     * Convert a report-timezone boundary to the UTC instant stored in
+     * the DB. Query grammars format bound Carbons in their own
+     * timezone, so the Carbon passed to whereBetween must already be
+     * UTC — otherwise the wall-clock time would be off by an hour.
+     */
+    protected function utcBound(Carbon $d): Carbon
+    {
+        return $d->copy()->setTimezone('UTC');
+    }
+
+    /** SQL expression yielding the report-timezone calendar date. */
+    protected function dayExpression(string $column = 'created_at'): string
+    {
+        if (Order::query()->getConnection()->getDriverName() === 'sqlite') {
+            return "date({$column}, '" . self::REPORT_OFFSET_SQLITE . "')";
+        }
+        return "DATE(DATE_ADD({$column}, " . self::REPORT_OFFSET_MYSQL . "))";
+    }
+
+    /** SQL expression yielding the report-timezone hour (0-23). */
+    protected function hourExpression(string $column = 'created_at'): string
+    {
+        if (Order::query()->getConnection()->getDriverName() === 'sqlite') {
+            return "CAST(strftime('%H', {$column}, '" . self::REPORT_OFFSET_SQLITE . "') AS INTEGER)";
+        }
+        return "HOUR(DATE_ADD({$column}, " . self::REPORT_OFFSET_MYSQL . "))";
+    }
+
+    /**
      * Resolve a range key (today|yesterday|last7|last30|this_month|
-     * last_month|custom) to an inclusive [from, to] Carbon pair.
+     * last_month|custom) to an inclusive [from, to] Carbon pair in the
+     * reporting timezone (Africa/Douala).
      */
     public function resolveRange(?string $key, ?string $from = null, ?string $to = null): array
     {
         $key = $key ?: 'last7';
+        $now = fn () => now(self::REPORT_TZ);
 
         switch ($key) {
             case 'today':
-                return ['today', now()->startOfDay(), now()->endOfDay()];
+                return ['today', $now()->startOfDay(), $now()->endOfDay()];
             case 'yesterday':
-                return ['yesterday', now()->subDay()->startOfDay(), now()->subDay()->endOfDay()];
+                return ['yesterday', $now()->subDay()->startOfDay(), $now()->subDay()->endOfDay()];
             case 'last30':
-                return ['last30', now()->subDays(29)->startOfDay(), now()->endOfDay()];
+                return ['last30', $now()->subDays(29)->startOfDay(), $now()->endOfDay()];
             case 'this_month':
-                return ['this_month', now()->startOfMonth(), now()->endOfDay()];
+                return ['this_month', $now()->startOfMonth(), $now()->endOfDay()];
             case 'last_month':
-                return ['last_month', now()->subMonth()->startOfMonth(), now()->subMonth()->endOfMonth()->endOfDay()];
+                return ['last_month', $now()->subMonthNoOverflow()->startOfMonth(), $now()->subMonthNoOverflow()->endOfMonth()->endOfDay()];
             case 'custom':
                 try {
-                    $f = $from ? Carbon::parse($from)->startOfDay() : now()->subDays(6)->startOfDay();
-                    $t = $to ? Carbon::parse($to)->endOfDay() : now()->endOfDay();
+                    $f = $from ? Carbon::parse($from, self::REPORT_TZ)->startOfDay() : $now()->subDays(6)->startOfDay();
+                    $t = $to ? Carbon::parse($to, self::REPORT_TZ)->endOfDay() : $now()->endOfDay();
                 } catch (\Throwable $e) {
-                    $f = now()->subDays(6)->startOfDay();
-                    $t = now()->endOfDay();
+                    $f = $now()->subDays(6)->startOfDay();
+                    $t = $now()->endOfDay();
                 }
                 if ($t->lt($f)) {
                     [$f, $t] = [$t->copy()->startOfDay(), $f->copy()->endOfDay()];
                 }
                 // Cap custom ranges at 24 months to keep charts sane
-                if ($f->lt(now()->subMonths(24))) {
-                    $f = now()->subMonths(24)->startOfDay();
+                if ($f->lt($now()->subMonths(24))) {
+                    $f = $now()->subMonths(24)->startOfDay();
                 }
                 return ['custom', $f, $t];
             case 'last7':
             default:
-                return ['last7', now()->subDays(6)->startOfDay(), now()->endOfDay()];
+                return ['last7', $now()->subDays(6)->startOfDay(), $now()->endOfDay()];
         }
     }
 
     /**
      * Sales series for the chart. Buckets paid order revenue + order
-     * count per day/week/month across the range.
+     * count per report-timezone day/week/month across the range.
+     * $from/$to are reporting-timezone bounds; the query converts to
+     * UTC and buckets by the shifted calendar date.
      */
     public function salesSeries(Carbon $from, Carbon $to, string $granularity = 'daily'): array
     {
         $granularity = in_array($granularity, ['daily', 'weekly', 'monthly'], true) ? $granularity : 'daily';
 
         $rows = Order::whereIn('status', self::SALE_STATUSES)
-            ->whereBetween('created_at', [$from, $to])
-            ->selectRaw('date(created_at) as day, sum(selling_price) as revenue, count(*) as orders')
+            ->whereBetween('created_at', [$this->utcBound($from), $this->utcBound($to)])
+            ->selectRaw($this->dayExpression() . ' as day, sum(selling_price) as revenue, count(*) as orders')
             ->groupBy('day')
             ->orderBy('day')
             ->get();
@@ -122,6 +166,10 @@ class AnalyticsService
      */
     public function businessMetrics(Carbon $from, Carbon $to): array
     {
+        // Report bounds arrive in Africa/Douala; queries need UTC.
+        $from = $this->utcBound($from);
+        $to = $this->utcBound($to);
+
         $orders = Order::whereBetween('created_at', [$from, $to]);
 
         $byStatus = (clone $orders)->selectRaw('status, count(*) as n')
@@ -146,9 +194,13 @@ class AnalyticsService
         $paymentsReceived = (float) Payment::where('status', 'completed')
             ->whereBetween('created_at', [$from, $to])->sum('amount');
 
+        $paidOrderCount = (clone $paidOrders)->count();
+
         return [
             'orders' => [
                 'total'      => (clone $orders)->count(),
+                'paid'       => $paidOrderCount,
+                'avg_order_value' => $paidOrderCount > 0 ? round($grossSales / $paidOrderCount, 2) : 0.0,
                 'completed'  => (int) ($byStatus['completed'] ?? 0),
                 'waiting'    => (int) (($byStatus['waiting_for_sms'] ?? 0) + ($byStatus['number_assigned'] ?? 0)),
                 'processing' => (int) (($byStatus['pending'] ?? 0) + ($byStatus['processing'] ?? 0)),
@@ -183,8 +235,8 @@ class AnalyticsService
      */
     public function dashboardOverview(): array
     {
-        $todayFrom = now()->startOfDay();
-        $todayTo = now()->endOfDay();
+        $todayFrom = $this->utcBound(now(self::REPORT_TZ)->startOfDay());
+        $todayTo = $this->utcBound(now(self::REPORT_TZ)->endOfDay());
 
         $todayOrders = Order::whereBetween('created_at', [$todayFrom, $todayTo]);
         $todaySales = (float) (clone $todayOrders)->whereIn('status', self::SALE_STATUSES)->sum('selling_price');
@@ -327,6 +379,172 @@ class AnalyticsService
             'monthly' => $date->format('M Y'),
             'weekly'  => 'W/c ' . $date->copy()->startOfWeek()->format('M j'),
             default   => $date->format('M j'),
+        };
+    }
+
+    /**
+     * 24-bucket hourly sales series (report timezone) for the daily
+     * view. Same shape as salesSeries: labels/revenue/orders/totals.
+     */
+    public function hourlySeries(Carbon $from, Carbon $to): array
+    {
+        $rows = Order::whereIn('status', self::SALE_STATUSES)
+            ->whereBetween('created_at', [$this->utcBound($from), $this->utcBound($to)])
+            ->selectRaw($this->hourExpression() . ' as hr, sum(selling_price) as revenue, count(*) as orders')
+            ->groupBy('hr')
+            ->get()
+            ->keyBy('hr');
+
+        $labels = [];
+        $revenue = [];
+        $orders = [];
+        for ($h = 0; $h < 24; $h++) {
+            $row = $rows->get($h);
+            $labels[] = str_pad((string) $h, 2, '0', STR_PAD_LEFT) . ':00';
+            $revenue[] = round((float) ($row->revenue ?? 0), 2);
+            $orders[] = (int) ($row->orders ?? 0);
+        }
+
+        return [
+            'labels' => $labels,
+            'revenue' => $revenue,
+            'orders' => $orders,
+            'totals' => [
+                'revenue' => round((float) $rows->sum('revenue'), 2),
+                'orders' => (int) $rows->sum('orders'),
+            ],
+        ];
+    }
+
+    /** Revenue + order count for an arbitrary report-timezone range. */
+    public function rangeTotals(Carbon $from, Carbon $to): array
+    {
+        $row = Order::whereIn('status', self::SALE_STATUSES)
+            ->whereBetween('created_at', [$this->utcBound($from), $this->utcBound($to)])
+            ->selectRaw('COALESCE(SUM(selling_price),0) as revenue, COUNT(*) as orders')
+            ->first();
+
+        return [
+            'revenue' => round((float) $row->revenue, 2),
+            'orders' => (int) $row->orders,
+        ];
+    }
+
+    /**
+     * Sales Performance card payload for the admin dashboard.
+     *
+     * period: daily|weekly|monthly — $date is an optional Y-m-d anchor
+     * inside the desired period (defaults to today). The current
+     * period is capped at "now" so in-progress periods never count
+     * future hours/days; the previous period is the same elapsed
+     * window one period earlier, giving an honest equivalent
+     * comparison.
+     *
+     * Cached briefly — sales figures move with every order, so a
+     * short TTL is the right trade-off for a dashboard hit on every
+     * admin page load.
+     */
+    public function periodPerformance(string $period, ?string $date = null): array
+    {
+        $period = in_array($period, ['daily', 'weekly', 'monthly'], true) ? $period : 'daily';
+        $anchorKey = $date ?: 'current';
+
+        return Cache::remember("sales_perf:v1:{$period}:{$anchorKey}", 60,
+            fn () => $this->buildPeriodPerformance($period, $date));
+    }
+
+    protected function buildPeriodPerformance(string $period, ?string $date): array
+    {
+        $tz = self::REPORT_TZ;
+        $now = now($tz);
+
+        try {
+            $anchor = $date ? Carbon::parse($date, $tz) : $now->copy();
+        } catch (\Throwable $e) {
+            $anchor = $now->copy();
+        }
+
+        [$from, $to, $prevFrom, $prevTo, $series] = match ($period) {
+            'weekly' => $this->weekBounds($anchor, $now),
+            'monthly' => $this->monthBounds($anchor, $now),
+            default => $this->dayBounds($anchor, $now),
+        };
+
+        $totals = $series['totals'];
+        $prevTotals = $this->rangeTotals($prevFrom, $prevTo);
+
+        $delta = null;
+        $deltaPct = null;
+        if ($prevTotals['revenue'] > 0) {
+            $delta = $totals['revenue'] - $prevTotals['revenue'];
+            $deltaPct = round(($delta / $prevTotals['revenue']) * 100, 1);
+        } elseif ($totals['revenue'] > 0) {
+            $delta = $totals['revenue'];
+            $deltaPct = null; // no baseline — show as new, not +∞%
+        }
+
+        return [
+            'period'       => $period,
+            'anchor'       => $anchor->toDateString(),
+            'range_label'  => $this->periodRangeLabel($period, $from, $to),
+            'previous_label' => $this->periodRangeLabel($period, $prevFrom, $prevTo),
+            'from'         => $from->toDateString(),
+            'to'           => $to->toDateString(),
+            'series'       => $series,
+            'totals'       => $totals,
+            'previous'     => $prevTotals,
+            'delta'        => $delta === null ? null : round($delta, 2),
+            'delta_pct'    => $deltaPct,
+        ];
+    }
+
+    /** [from, to, prevFrom, prevTo, series] for a single day. */
+    protected function dayBounds(Carbon $anchor, Carbon $now): array
+    {
+        $from = $anchor->copy()->startOfDay();
+        // isSameDay within the report tz — isToday() would compare
+        // against UTC now() and misfire 00:00–01:00 Douala.
+        $to = $anchor->isSameDay($now) ? $now->copy() : $anchor->copy()->endOfDay();
+
+        $prevFrom = $from->copy()->subDay();
+        $prevTo = $to->copy()->subDay();
+
+        return [$from, $to, $prevFrom, $prevTo, $this->hourlySeries($from, $to)];
+    }
+
+    /** ISO week (Mon–Sun), capped at now; previous = same window −7d. */
+    protected function weekBounds(Carbon $anchor, Carbon $now): array
+    {
+        $from = $anchor->copy()->startOfWeek();
+        $weekEnd = $from->copy()->endOfWeek();
+        $to = $weekEnd->isFuture() ? $now->copy() : $weekEnd;
+
+        $prevFrom = $from->copy()->subWeek();
+        $prevTo = $to->copy()->subWeek();
+
+        return [$from, $to, $prevFrom, $prevTo, $this->salesSeries($from, $to, 'daily')];
+    }
+
+    /** Calendar month, capped at now; previous = same window −1mo. */
+    protected function monthBounds(Carbon $anchor, Carbon $now): array
+    {
+        $from = $anchor->copy()->startOfMonth();
+        $monthEnd = $from->copy()->endOfMonth();
+        $to = $monthEnd->isFuture() ? $now->copy() : $monthEnd;
+
+        $prevFrom = $from->copy()->subMonthNoOverflow();
+        $prevTo = $to->copy()->subMonthNoOverflow();
+
+        return [$from, $to, $prevFrom, $prevTo, $this->salesSeries($from, $to, 'daily')];
+    }
+
+    protected function periodRangeLabel(string $period, Carbon $from, Carbon $to): string
+    {
+        return match ($period) {
+            'weekly'  => 'Week of ' . $from->format('M j') . ' – ' . $to->format('M j, Y'),
+            'monthly' => $from->format('F Y'),
+            default   => $from->isToday() ? 'Today · ' . $from->format('D, M j, Y')
+                        : $from->format('D, M j, Y'),
         };
     }
 }
