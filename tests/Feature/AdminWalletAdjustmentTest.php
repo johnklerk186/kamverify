@@ -12,6 +12,18 @@ class AdminWalletAdjustmentTest extends TestCase
 {
     use RefreshDatabase, SeedsMarketplace;
 
+    /**
+     * Simulate a real browser: the show page issues a single-use
+     * _submit_token stored in session; the form posts it back.
+     */
+    protected function adjustPayload(array $overrides = []): array
+    {
+        $token = \Illuminate\Support\Str::random(48);
+        session(['wallet_adjust_token' => $token]);
+
+        return array_merge(['_submit_token' => $token], $overrides);
+    }
+
     public function test_admin_can_credit_customer_wallet(): void
     {
         Notification::fake();
@@ -20,11 +32,11 @@ class AdminWalletAdjustmentTest extends TestCase
         $wallet = $customer->wallet; // starts at 50,000
 
         $response = $this->actingAs($admin, 'admin')
-            ->post(route('admin.users.wallet-adjust', $customer), [
+            ->post(route('admin.users.wallet-adjust', $customer), $this->adjustPayload([
                 'direction' => 'credit',
                 'amount' => 2000,
                 'reason' => 'manual top-up',
-            ]);
+            ]));
 
         $response->assertSessionHas('success');
         $this->assertEquals(52000, $wallet->fresh()->balance);
@@ -55,11 +67,11 @@ class AdminWalletAdjustmentTest extends TestCase
         $wallet = $customer->wallet;
 
         $response = $this->actingAs($admin, 'admin')
-            ->post(route('admin.users.wallet-adjust', $customer), [
+            ->post(route('admin.users.wallet-adjust', $customer), $this->adjustPayload([
                 'direction' => 'debit',
                 'amount' => 200,
                 'reason' => 'correction',
-            ]);
+            ]));
 
         $response->assertSessionHas('success');
         $this->assertEquals(49800, $wallet->fresh()->balance);
@@ -74,11 +86,11 @@ class AdminWalletAdjustmentTest extends TestCase
         $wallet = $customer->wallet;
 
         $response = $this->actingAs($admin, 'admin')
-            ->post(route('admin.users.wallet-adjust', $customer), [
+            ->post(route('admin.users.wallet-adjust', $customer), $this->adjustPayload([
                 'direction' => 'debit',
                 'amount' => 60000,
                 'reason' => 'correction',
-            ]);
+            ]));
 
         $response->assertSessionHas('error');
         $this->assertEquals(50000, $wallet->fresh()->balance);
@@ -122,11 +134,53 @@ class AdminWalletAdjustmentTest extends TestCase
         $otherAdmin = $this->admin();
 
         $this->actingAs($admin, 'admin')
-            ->post(route('admin.users.wallet-adjust', $otherAdmin), [
+            ->post(route('admin.users.wallet-adjust', $otherAdmin), $this->adjustPayload([
                 'direction' => 'credit',
                 'amount' => 5000,
                 'reason' => 'test',
+            ]))
+            ->assertSessionHas('error');
+    }
+
+    public function test_duplicate_submission_is_rejected_and_credits_once(): void
+    {
+        Notification::fake();
+        $admin = $this->admin();
+        $customer = $this->customer();
+        $wallet = $customer->wallet;
+
+        // Same rendered form submitted twice — the reported "2000 → 4000" bug.
+        $payload = $this->adjustPayload([
+            'direction' => 'credit', 'amount' => 2000, 'reason' => 'top-up',
+        ]);
+
+        $this->actingAs($admin, 'admin')
+            ->post(route('admin.users.wallet-adjust', $customer), $payload)
+            ->assertSessionHas('success');
+        $this->assertEquals(52000, $wallet->fresh()->balance);
+
+        // Resubmit of the SAME form (double-click / refresh / retry) — rejected.
+        $this->actingAs($admin, 'admin')
+            ->post(route('admin.users.wallet-adjust', $customer), $payload)
+            ->assertSessionHas('error');
+
+        $this->assertEquals(52000, $wallet->fresh()->balance);
+        $this->assertCount(1, $wallet->transactions);
+    }
+
+    public function test_adjustment_without_form_token_is_rejected(): void
+    {
+        $admin = $this->admin();
+        $customer = $this->customer();
+        $wallet = $customer->wallet;
+
+        $this->actingAs($admin, 'admin')
+            ->post(route('admin.users.wallet-adjust', $customer), [
+                'direction' => 'credit', 'amount' => 2000, 'reason' => 'no token',
             ])
             ->assertSessionHas('error');
+
+        $this->assertEquals(50000, $wallet->fresh()->balance);
+        $this->assertCount(0, $wallet->transactions);
     }
 }

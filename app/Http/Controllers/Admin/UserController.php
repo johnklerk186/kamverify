@@ -42,7 +42,13 @@ class UserController extends Controller
         $transactions = $wallet ? $wallet->transactions()->orderBy('created_at', 'desc')->limit(20)->get() : collect();
         $totalSpent = app(\App\Services\OrderService::class)->totalSpent($user);
 
-        return view('admin.users.show', compact('user', 'wallet', 'orders', 'transactions', 'totalSpent'));
+        // Single-use token for the wallet-adjust form — a resubmitted
+        // form (double-click, refresh, browser retry) is rejected so a
+        // credit can never be applied twice.
+        $adjustToken = \Illuminate\Support\Str::random(48);
+        session(['wallet_adjust_token' => $adjustToken]);
+
+        return view('admin.users.show', compact('user', 'wallet', 'orders', 'transactions', 'totalSpent', 'adjustToken'));
     }
 
     public function toggleStatus(User $user)
@@ -77,6 +83,24 @@ class UserController extends Controller
             'reason'    => 'required|string|max:255',
         ]);
 
+        // Single-use form token — kills double-click, refresh-resubmit
+        // and browser retry duplicates. The token is consumed only after
+        // a successful adjustment so a failed attempt can be retried.
+        $token = (string) $request->input('_submit_token');
+        $expected = (string) session('wallet_adjust_token');
+        if ($token === '' || $expected === '' || !hash_equals($expected, $token)) {
+            return back()->withInput()->with('error',
+                'This adjustment form was already submitted. Refresh the page and try again if it did not apply.');
+        }
+
+        // Serialize concurrent submissions for this user — a second
+        // request arriving mid-flight is rejected outright.
+        $lock = \Illuminate\Support\Facades\Cache::lock('wallet-adjust:' . $user->id, 15);
+        if (!$lock->get()) {
+            return back()->withInput()->with('error', 'Another wallet adjustment is already being processed for this user.');
+        }
+
+        try {
         $amount = (int) $data['amount'];
         $wallet = $user->wallet;
         $oldBalance = $wallet ? (float) $wallet->balance : 0.0;
@@ -130,8 +154,14 @@ class UserController extends Controller
             'fa-wallet'
         ));
 
+        // Consume the single-use token — any resubmit of this form now fails.
+        session()->forget('wallet_adjust_token');
+
         return back()->with('success',
             ucfirst($data['direction']) . ' of ' . xaf($amount) . ' applied. New balance: ' . xaf($newBalance) . '.');
+        } finally {
+            $lock->release();
+        }
     }
 
     public function destroy(User $user)

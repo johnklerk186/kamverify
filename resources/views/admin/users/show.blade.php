@@ -114,8 +114,9 @@
             <div class="kv-card p-5">
                 <h2 class="font-bold text-ink-900 text-sm">Wallet adjustment</h2>
                 <p class="mt-1 text-xs text-ink-500">Credit or debit this customer's wallet. Whole XAF only — a debit can never exceed the balance.</p>
-                <form method="POST" action="{{ route('admin.users.wallet-adjust', $user) }}" class="mt-4 space-y-3">
+                <form method="POST" action="{{ route('admin.users.wallet-adjust', $user) }}" class="mt-4 space-y-3" x-data="{ submitting: false }" @submit="submitting = true">
                     @csrf
+                    <input type="hidden" name="_submit_token" value="{{ $adjustToken }}">
                     <div class="grid grid-cols-2 gap-2">
                         <label class="flex items-center gap-2 rounded-xl border border-ink-200 px-3 py-2.5 text-sm cursor-pointer has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50">
                             <input type="radio" name="direction" value="credit" checked class="accent-emerald-600">
@@ -136,8 +137,9 @@
                                class="kv-input !py-2.5 @error('reason') border-red-400 @enderror" value="{{ old('reason') }}">
                         @error('reason')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
                     </div>
-                    <button type="submit" class="kv-btn-primary w-full !py-2.5 text-sm">
-                        <i class="fas fa-coins"></i> Apply adjustment
+                    <button type="submit" class="kv-btn-primary w-full !py-2.5 text-sm" :disabled="submitting">
+                        <i class="fas" :class="submitting ? 'fa-circle-notch fa-spin' : 'fa-coins'"></i>
+                        <span x-text="submitting ? 'Applying…' : 'Apply adjustment'"></span>
                     </button>
                 </form>
             </div>
