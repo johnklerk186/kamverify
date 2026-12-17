@@ -43,6 +43,7 @@ class RegisteredUserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
+            'phone' => ['nullable', 'string', 'max:30', 'regex:/^[+0-9][0-9\s\-()]{6,29}$/'],
             'referral_code' => ['nullable', 'string', 'max:20'],
         ]);
 
@@ -50,6 +51,7 @@ class RegisteredUserController extends Controller
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
+            'phone' => $request->phone ? preg_replace('/\s+/', '', $request->phone) : null,
             'role' => 'customer',
         ]);
 

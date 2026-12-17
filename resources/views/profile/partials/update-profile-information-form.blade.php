@@ -38,6 +38,13 @@
             @endif
         </div>
 
+        <div>
+            <label for="phone" class="kv-label">Phone number <span class="text-ink-400 font-normal">(optional)</span></label>
+            <input id="phone" name="phone" type="tel" class="kv-input @error('phone') border-red-400 focus:ring-red-500 @enderror"
+                   value="{{ old('phone', $user->phone) }}" autocomplete="tel" placeholder="+237 6XX XXX XXX">
+            @error('phone')<p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>@enderror
+        </div>
+
         <div class="flex items-center gap-4">
             <button type="submit" class="kv-btn-primary" :disabled="loading">
                 <span x-show="!loading"><i class="fas fa-check"></i> Save changes</span>

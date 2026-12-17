@@ -32,6 +32,13 @@
         </div>
 
         <div class="mt-4">
+            <label for="phone" class="kv-label">Phone number <span class="text-ink-400 font-normal">(optional)</span></label>
+            <input id="phone" type="tel" name="phone" value="{{ old('phone') }}" autocomplete="tel"
+                   class="kv-input @error('phone') border-red-400 focus:ring-red-500 @enderror" placeholder="+237 6XX XXX XXX">
+            @error('phone')<p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>@enderror
+        </div>
+
+        <div class="mt-4">
             <label for="password" class="kv-label">Password</label>
             <div class="relative">
                 <input id="password" :type="show ? 'text' : 'password'" name="password" required autocomplete="new-password"
