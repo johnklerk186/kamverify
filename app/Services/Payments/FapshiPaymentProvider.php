@@ -209,6 +209,50 @@ class FapshiPaymentProvider implements PaymentInterface
         return true;
     }
 
+    /**
+     * Fapshi disbursement (payout) — POST /payout sends money FROM the
+     * merchant Fapshi wallet to a mobile-money number. Used ONLY by the
+     * owner-authorized Njangi withdrawal; requires Fapshi payout
+     * permissions enabled on the merchant account.
+     *
+     * @param array{amount:float,currency:string,phone:string,external_id:string,message:string} $payout
+     */
+    public function requestPayout(array $payout): array
+    {
+        $this->assertConfigured();
+
+        $body = [
+            'userId'     => $payout['phone'] ?? config('services.fapshi.payout_phone'),
+            'amount'     => (int) round($payout['amount']),
+            'currency'   => $payout['currency'] ?? 'XAF',
+            'message'    => $payout['message'] ?? 'KamVerify payout',
+            'externalId' => $payout['external_id'] ?? null,
+        ];
+
+        if (empty($body['userId'])) {
+            throw new \RuntimeException('Fapshi payout recipient (phone) is not configured.');
+        }
+
+        $endpoint = $this->mode === 'live' ? '/payout' : '/payout';
+        $response = Http::timeout(30)
+            ->withHeaders($this->authHeaders())
+            ->post($this->baseUrl . $endpoint, array_filter($body));
+
+        $data = $response->json() ?? [];
+
+        if (!$response->successful() || !($data['transId'] ?? $data['trans_id'] ?? null)) {
+            throw new \RuntimeException(
+                'Fapshi payout failed: ' . ($data['message'] ?? 'HTTP ' . $response->status())
+            );
+        }
+
+        return [
+            'reference' => $data['transId'] ?? $data['trans_id'],
+            'status'    => $data['status'] ?? 'pending',
+            'raw'       => $data,
+        ];
+    }
+
     public function getProviderName(): string
     {
         return 'Fapshi';

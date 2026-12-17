@@ -29,6 +29,7 @@
             ['route' => 'admin.promotions.index',     'pattern' => 'admin.promotions.*',   'icon' => 'fa-bullhorn',          'label' => 'Promotions'],
         ],
         'Finance' => [
+            ['route' => 'admin.auris.index',         'pattern' => 'admin.auris.*',        'icon' => 'fa-vault',            'label' => 'Auris Savings'],
             ['route' => 'admin.payments.index',       'pattern' => 'admin.payments.*',     'icon' => 'fa-credit-card',       'label' => 'Payments'],
             ['route' => 'admin.refunds.index',        'pattern' => 'admin.refunds.*',      'icon' => 'fa-rotate-left',       'label' => 'Refunds'],
             ['route' => 'admin.transactions.index',   'pattern' => 'admin.transactions.*', 'icon' => 'fa-money-bill-transfer','label' => 'Transactions'],

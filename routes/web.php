@@ -258,6 +258,14 @@ Route::middleware(['admin', 'throttle:120,1'])->prefix('admin')->name('admin.')-
         Route::delete('/{setting}', [AdminSettingsController::class, 'destroy'])->name('destroy');
     });
 
+    // AURIS SAVINGS MANAGEMENT — owner-only locked fund + Njangi reserve
+    Route::prefix('auris')->name('auris.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Admin\AurisController::class, 'index'])->name('index');
+        Route::post('/contributions', [\App\Http\Controllers\Admin\AurisController::class, 'storeContribution'])->name('contributions.store');
+        Route::post('/njangi/{allocation}/withdraw', [\App\Http\Controllers\Admin\AurisController::class, 'requestWithdrawal'])->name('njangi.withdraw');
+        Route::get('/report', [\App\Http\Controllers\Admin\AurisController::class, 'report'])->name('report');
+    });
+
     // Audit logs
     Route::get('/audit-logs', [AdminAuditLogController::class, 'index'])->name('audit-logs.index');
 });

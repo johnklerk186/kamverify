@@ -32,6 +32,8 @@ return [
         'api_key' => env('FAPSHI_API_KEY'),
         'use_mock' => env('FAPSHI_USE_MOCK', true),
         'timeout' => env('FAPSHI_TIMEOUT', 30),
+        // Mobile-money number that receives owner-authorized Njangi payouts
+        'payout_phone' => env('FAPSHI_PAYOUT_PHONE'),
     ],
 
     'whatsapp' => [
