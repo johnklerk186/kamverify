@@ -126,6 +126,7 @@ Route::middleware(['admin', 'throttle:120,1'])->prefix('admin')->name('admin.')-
     Route::post('/logout', [AdminAuthController::class, 'destroy'])->name('logout');
     Route::get('/', fn () => redirect()->route('admin.dashboard'));
     Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/theme-debug', [AdminDashboardController::class, 'themeDebug'])->name('theme-debug');
 
     // Analytics — sales chart feed + business breakdowns
     Route::get('/analytics', [AdminAnalyticsController::class, 'index'])->name('analytics.index');
