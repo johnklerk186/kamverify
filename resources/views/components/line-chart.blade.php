@@ -33,8 +33,8 @@
     >
         <defs>
             <linearGradient id="{{ $chartId }}-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#4f46e5" stop-opacity="0.22"/>
-                <stop offset="100%" stop-color="#4f46e5" stop-opacity="0"/>
+                <stop offset="0%" class="kv-chart-stop-a" stop-color="#4f46e5" stop-opacity="0.22"/>
+                <stop offset="100%" class="kv-chart-stop-b" stop-color="#4f46e5" stop-opacity="0"/>
             </linearGradient>
         </defs>
 
@@ -48,7 +48,7 @@
 
         {{-- area + smooth line --}}
         <path :d="areaPath" :fill="'url(#{{ $chartId }}-fill)'" x-show="values.length > 1"></path>
-        <path :d="linePath" fill="none" stroke="#4f46e5" stroke-width="2.5" stroke-linecap="round"
+        <path :d="linePath" class="kv-chart-line" fill="none" stroke="#4f46e5" stroke-width="2.5" stroke-linecap="round"
               x-show="values.length > 1" vector-effect="non-scaling-stroke"></path>
 
         {{-- single-point fallback dot --}}

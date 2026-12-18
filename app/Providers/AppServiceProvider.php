@@ -10,6 +10,8 @@ use App\Models\Order;
 use App\Models\SupportTicket;
 use App\Policies\OrderPolicy;
 use App\Policies\SupportTicketPolicy;
+use App\Support\SeasonalTheme;
+use Illuminate\Support\Facades\View;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -22,6 +24,15 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::policy(Order::class, OrderPolicy::class);
         Gate::policy(SupportTicket::class, SupportTicketPolicy::class);
+
+        // Christmas edition flag — resolved lazily at render time (not
+        // boot) so it sees the current date/setting on every request.
+        // Shared with every view so all four layouts (public, guest,
+        // app, admin) theme themselves from one switch. Automatically
+        // restores on Dec 26, 2026.
+        View::composer('*', function ($view) {
+            $view->with('christmas', SeasonalTheme::christmas());
+        });
 
         // The Vite "hot" file only makes sense for local browsing — its
         // [::1]:5173 asset URLs are unreachable from anywhere else. When

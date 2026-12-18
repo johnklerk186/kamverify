@@ -10,8 +10,11 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @if($christmas ?? false)
+    <link rel="stylesheet" href="{{ asset('css/christmas.css') }}">
+    @endif
 </head>
-<body class="font-sans antialiased bg-ink-950 text-ink-100 min-h-screen flex flex-col">
+<body class="font-sans antialiased bg-ink-950 text-ink-100 min-h-screen flex flex-col {{ ($christmas ?? false) ? 'kv-christmas kv-christmas-dark' : '' }}">
 
     <div class="flex-1 flex items-center justify-center px-4 py-12">
         <div class="w-full max-w-md" x-data="{ show: false, loading: false }">
@@ -71,5 +74,6 @@
     </div>
 
     <x-flash-messages />
+    @include('partials.christmas-snow')
 </body>
 </html>
